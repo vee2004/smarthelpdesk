@@ -1,0 +1,28 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: ai-service
+
+ollama:
+  host: http://localhost:11434
+  model: llama3.2
+  timeout: 120
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  level:
+    com.smarthelpdesk: DEBUG
+    io.github.ollama4j: DEBUG

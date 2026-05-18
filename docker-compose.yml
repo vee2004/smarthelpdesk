@@ -1,0 +1,100 @@
+version: '3.8'
+
+services:
+  # MySQL Database
+  mysql:
+    image: mysql:8.0
+    container_name: smarthelpdesk-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: "@vee8861"
+      MYSQL_DATABASE: smarthelpdesk_db
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - smarthelpdesk-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 20s
+      retries: 10
+
+  # Ollama AI Service
+  ollama:
+    image: ollama/ollama:latest
+    container_name: smarthelpdesk-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+    networks:
+      - smarthelpdesk-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # Gateway Service
+  gateway-service:
+    build:
+      context: ./gateway-service
+      dockerfile: Dockerfile
+    container_name: smarthelpdesk-gateway
+    ports:
+      - "8080:8080"
+    networks:
+      - smarthelpdesk-network
+    depends_on:
+      - ticket-service
+      - ai-service
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+
+  # Ticket Service
+  ticket-service:
+    build:
+      context: ./ticket-service
+      dockerfile: Dockerfile
+    container_name: smarthelpdesk-ticket
+    ports:
+      - "8081:8081"
+    networks:
+      - smarthelpdesk-network
+    depends_on:
+      mysql:
+        condition: service_healthy
+      ai-service:
+        condition: service_started
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/smarthelpdesk_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=@vee8861
+      - AI_SERVICE_URL=http://ai-service:8083
+
+  # AI Service
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: smarthelpdesk-ai
+    ports:
+      - "8083:8083"
+    networks:
+      - smarthelpdesk-network
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - OLLAMA_HOST=http://ollama:11434
+
+networks:
+  smarthelpdesk-network:
+    driver: bridge
+
+volumes:
+  mysql-data:
+  ollama-data:
